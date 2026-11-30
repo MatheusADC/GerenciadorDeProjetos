@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from "@angular/common
 import { AuthManager } from "./auth-manager";
 import { TestBed } from "@angular/core/testing";
 import { Router } from "@angular/router";
-import { provideHttpClient } from "@angular/common/http";
+import { HttpErrorResponse, provideHttpClient } from "@angular/common/http";
 
 describe('Auth Manager Service', () => {
     let service: AuthManager;
@@ -12,6 +12,9 @@ describe('Auth Manager Service', () => {
     };
 
     beforeEach(() => {
+        localStorage.clear();
+        vi.clearAllMocks();
+
         TestBed.configureTestingModule({
             providers: [
                 AuthManager,
@@ -55,5 +58,28 @@ describe('Auth Manager Service', () => {
 
         expect(service.isAuthenticated()).toBe(true);
         expect(service.isAdmin()).toBe(true);
+    });
+
+    it('deve abortar as lógicas do tap() se a API retornar erro HTTP 401', () => {
+        const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+        service.login('invalido@teste.com').subscribe({
+            error: (httpError: HttpErrorResponse) => {
+                expect(httpError.status).toBe(401);
+                expect(httpError.error.message).toBe('Credenciais inválidas');
+            },
+        });
+
+        const req = httpTestingController.expectOne('http://localhost:3000/api/auth/login');
+
+        req.flush(
+            { message: 'Credenciais inválidas' },
+            { status: 40, statusText:'Unauthorized' }
+        );
+
+        expect(setItemSpy).not.toHaveBeenCalled();
+
+        expect(service.isAuthenticated()).toBe(false);
+        expect(service.getToken()).toBeNull();
     });
 });
